@@ -1,0 +1,103 @@
+import re
+
+MODO_DEBUG = False
+
+def extrair_detalhes_medicao(bloco_erro):
+    if MODO_DEBUG:
+        print("--- A iniciar a extração detalhada ---")
+
+    linhas = bloco_erro.split('\n')
+    
+    # Estrutura para guardar os nossos dados
+    dados = {
+        "componente": None,
+        "esperado": None,
+        "medido": None,
+        "limites": None
+    }
+
+    # Usamos o range(len(linhas)) para podermos "espreitar" a próxima linha quando necessário
+    for i in range(len(linhas)):
+        linha = linhas[i].strip()
+
+        # 1. Extrair Componente (A nossa regra anterior)
+        if "FAIL:" in linha and not dados["componente"]:
+            resultado = re.search(r'\((.*?)\)', linha)
+            if resultado:
+                dados["componente"] = resultado.group(1)
+        
+        # 2. Extrair EXPECTED e ACTUAL (Formato Tabela)
+        elif "EXPECTED" in linha and "ACTUAL" in linha:
+            # Verifica se existe uma linha abaixo do cabeçalho
+            if i + 1 < len(linhas):
+                linha_valores = linhas[i+1].strip()
+                
+                # A expressão r'\s{2,}' divide a linha onde existirem 2 ou mais espaços em branco seguidos
+                partes = re.split(r'\s{2,}', linha_valores)
+                if len(partes) >= 2:
+                    dados["esperado"] = partes[0]
+                    dados["medido"] = partes[1]
+                elif len(partes) == 1:
+                    dados["esperado"] = partes[0]
+
+        # 3. Extrair Valores Medidos Soltos (Díodos / Transístores)
+        elif "MEASURED" in linha:
+            if "=" in linha:
+                # Exemplo: "ON  MEASURED VALUE = 195.49K OHMS"
+                dados["medido"] = linha.split("=")[-1].strip()
+            else:
+                # Exemplo: "FORWARD VOLTAGE  MEASURED 2.451964"
+                dados["medido"] = linha.split("MEASURED")[-1].strip()
+
+        # 4. Extrair Limites
+        elif "LIMITS ARE" in linha:
+            dados["limites"] = linha.split("LIMITS ARE")[-1].strip()
+
+    return dados
+
+def processar_log_completo(log_inteiro):
+    if MODO_DEBUG:
+        print("\n=== A INICIAR LEITURA DO LOG COMPLETO ===")
+
+    # 1. Fase de Fatiamento: Divide o log inteiro usando o '~'
+    blocos_de_texto = log_inteiro.split('~')
+    
+    # Lista para guardar todos os erros que encontrarmos
+    todos_os_erros = []
+
+    # 2. Fase de Roteamento: Analisar cada bloco individualmente
+    for bloco in blocos_de_texto:
+        
+        # Ignora blocos vazios ou com espaços em branco que o split possa gerar
+        if not bloco.strip():
+            continue
+
+        # Verifica se é um erro de medição
+        if "FAIL:" in bloco:
+            # Envia o bloco para a função que construímos anteriormente
+            dados_erro = extrair_detalhes_medicao(bloco)
+            
+            # Se a função conseguiu extrair um componente, guardamos na lista
+            if dados_erro and dados_erro["componente"]:
+                todos_os_erros.append(dados_erro)
+
+    return todos_os_erros
+
+# --- TESTE DO CÓDIGO ---
+
+log_simulado = """
+(colar log aqui)
+"""
+
+lista_erros = processar_log_completo(log_simulado)
+
+# Imprimir o resultado final
+print(f"\nForam encontrados {len(lista_erros)} erros de medição:")
+print("-" * 40)
+
+for erro in lista_erros:
+    print(f"Componente: {erro['componente']}")
+    print(f"Esperado:   {erro['esperado']}")
+    print(f"Medido:     {erro['medido']}")
+    print(f"Limites:    {erro['limites']}")
+    print("-" * 40)
