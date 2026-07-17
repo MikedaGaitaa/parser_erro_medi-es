@@ -1,0 +1,76 @@
+import re
+
+MODO_DEBUG = False
+
+def extrair_detalhes_contacto(bloco_erro):
+    falhas_extraidas = []
+    agulhas_alvo = [] # Lista geral de todas as agulhas a procurar neste bloco
+    
+    linhas = bloco_erro.split('\n')
+
+    for linha in linhas:
+        linha_limpa = linha.strip()
+        
+        # 1. Capturar e acumular os alvos sempre que aparecerem parênteses
+        if linha_limpa.startswith('(') and linha_limpa.endswith(')'):
+            numeros_str = linha_limpa[1:-1] 
+            novos_alvos = [n.strip() for n in numeros_str.split(',')]
+            
+            # Em vez de parar, adicionamos os novos alvos à nossa lista geral
+            agulhas_alvo.extend(novos_alvos)
+            continue # Salta para a próxima linha de texto
+
+        # 2. Extração das Colunas (Apenas executa se a linha tiver texto)
+        partes = linha.split() 
+        if not partes:
+            continue
+            
+        primeira_palavra = partes[0]
+        
+        # Verifica se o primeiro item da linha pertence à nossa lista acumulada de alvos
+        if primeira_palavra in agulhas_alvo:
+            if len(partes) >= 5:
+                falha = {
+                    "agulha": primeira_palavra,
+                    "net": partes[1],           
+                    "test_point": partes[3],    
+                    "lado": partes[4]           
+                }
+                
+                # 3. O filtro de duplicados: se a falha já existe na lista, é ignorada
+                if falha not in falhas_extraidas:
+                    falhas_extraidas.append(falha)
+
+    return falhas_extraidas
+
+# --- CÓDIGO RESTANTE (A FUNÇÃO MÃE) ---
+
+def processar_log_contactos(log_inteiro):
+    blocos_de_texto = log_inteiro.split('~')
+    todos_os_erros_contacto = []
+
+    for bloco in blocos_de_texto:
+        if not bloco.strip():
+            continue
+
+        if "** NAILS NOT MAKING CONTACT **" in bloco:
+            lista_falhas = extrair_detalhes_contacto(bloco)
+            todos_os_erros_contacto.extend(lista_falhas)
+
+    return todos_os_erros_contacto
+
+# --- TESTE COM O TEU LOG ---
+
+log_simulado = """
+
+colar log aqui
+
+"""
+
+lista_erros = processar_log_contactos(log_simulado)
+
+print(f"\nForam encontradas {len(lista_erros)} agulhas em falha:")
+print("-" * 50)
+
+for erro in lista_erros:
+    print(f"Agulha: {erro['agulha']} | Net: {erro['net']} | TP: {erro['test_point']} | Lado: {erro['lado']}")
